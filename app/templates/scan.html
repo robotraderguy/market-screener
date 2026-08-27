@@ -1,0 +1,349 @@
+{% extends "base.html" %}
+{#
+  The screen the whole thing is about: the same shortlist the morning email
+  carried, with the evidence under each row.
+
+  This template renders BOTH the latest run and any past run — the layout is
+  identical on purpose, and a past run is always drawn against the settings
+  snapshot IT recorded rather than today's. A run shown against today's
+  thresholds instead of its own is quietly lying.
+#}
+{% block title %}{% if historical %}Run {{ run.id if run }}{% else %}This morning{% endif %} · Screener{% endblock %}
+
+{% block body %}
+
+{% if missing_run %}
+  <header class="masthead">
+    <span class="eyebrow">Not found</span>
+    <h1>No such run.</h1>
+    <p class="lede">That run id is not in the store. It may have been from a different
+      deployment, or the id may be a typo.</p>
+    <div class="btn-row" style="margin-top:2rem;">
+      <a class="btn" href="/history">Back to history
+        <span class="btn-icon" aria-hidden="true">&#8599;</span></a>
+    </div>
+  </header>
+
+{% elif not run %}
+  {# The screener has never run. Say so plainly — a blank reads as either calm
+     or broken, and it is neither. #}
+  <header class="masthead">
+    <span class="eyebrow">No runs yet</span>
+    <h1>Nothing has been scanned yet.</h1>
+    <p class="lede">
+      The screener has not run on this deployment.
+      {% if schedule.ok and schedule.next_fire %}
+        The first scheduled scan is
+        <strong class="mono">{{ schedule.next_fire.strftime('%A %d %B, %H:%M') }} UTC</strong>
+        ({{ schedule.readable }}).
+      {% else %}
+        The schedule could not be read, so nothing will fire on its own — see Settings.
+      {% endif %}
+      You can also run one right now.
+    </p>
+    <form method="post" action="/scan/run" data-busy="Scanning…" style="margin-top:2rem;">
+      <button class="btn primary" type="submit">Run a scan now
+        <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+    </form>
+  </header>
+
+{% else %}
+
+<header class="masthead">
+  <span class="eyebrow">
+    {% if historical %}Past run{% else %}This morning{% endif %}
+    · {{ run.universe_name }}
+  </span>
+  <h1>
+    {%- if run.status.value == 'failed' -%}
+      The scan did not complete.
+    {%- elif run.shortlist -%}
+      {{ run.shortlist|length }} candidate{{ '' if run.shortlist|length == 1 else 's' }}
+      passed every filter.
+    {%- else -%}
+      Nothing passed the filters.
+    {%- endif -%}
+  </h1>
+  <p class="lede">
+    Scanned <span class="mono">{{ run.started_at.strftime('%A %d %B %Y') }}</span>
+    at <span class="mono">{{ run.started_at.strftime('%H:%M') }} UTC</span>
+    with the <strong>{{ run.engine }}</strong> engine.
+    {% if not run.shortlist and run.status.value != 'failed' %}
+      The scan ran and completed normally — some mornings nothing satisfies every
+      rule, and that is an ordinary result rather than a fault.
+    {% endif %}
+  </p>
+</header>
+
+{# ---- the run stamp: an asymmetric bento, one column on a phone ---------- #}
+<section class="section reveal">
+  <div class="bento">
+
+    <div class="shell span-5">
+      <div class="core core-pad">
+        <div class="stat">
+          <span class="stat-label">Outcome</span>
+          <span class="stat-value small">
+            {% if run.status.value == 'complete' %}
+              <span class="tag good">Complete</span>
+            {% elif run.status.value == 'partial' %}
+              <span class="tag warn">Partial scan</span>
+            {% elif run.status.value == 'failed' %}
+              <span class="tag bad">Failed</span>
+            {% else %}
+              <span class="tag neutral">{{ run.status.value }}</span>
+            {% endif %}
+          </span>
+          <span class="stat-note">
+            {% if run.reason %}{{ run.reason }}
+            {% else %}Ran in {{ '%.1f'|format((run.duration_ms or 0) / 1000) }}s against
+              {{ run.settings_snapshot.rules|length }} active rule{{ '' if run.settings_snapshot.rules|length == 1 else 's' }}.
+            {% endif %}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="shell span-4">
+      <div class="core core-pad">
+        <div class="stat">
+          <span class="stat-label">Symbols scanned</span>
+          <span class="stat-value">{{ '{:,}'.format(run.scanned) }}</span>
+          <span class="stat-note">
+            {% if run.skipped %}
+              <span style="color:var(--caution);">{{ run.skipped }} skipped</span> —
+              a shortlist drawn from part of a universe is not a shortlist of the
+              universe.
+            {% elif run.universe_size %}
+              All {{ '{:,}'.format(run.universe_size) }} in {{ run.universe_name }}.
+            {% else %}
+              {{ run.universe_name }} — no symbol restriction.
+            {% endif %}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="shell span-3">
+      <div class="core core-pad">
+        <div class="stat">
+          <span class="stat-label">Passed</span>
+          <span class="stat-value">{{ run.shortlist|length }}</span>
+          <span class="stat-note">of {{ '{:,}'.format(run.scanned) }} scanned</span>
+        </div>
+      </div>
+    </div>
+
+    {# The email outcome sits on the run stamp because the dashboard must never
+       look calmer than the morning actually went. #}
+    <div class="shell span-6">
+      <div class="core core-pad">
+        <div class="stat">
+          <span class="stat-label">Morning email</span>
+          <span class="stat-value small">
+            {% if run.delivery.status.value == 'sent' %}
+              <span class="tag good">Sent</span>
+            {% elif run.delivery.status.value == 'failed' %}
+              <span class="tag bad">Failed to send</span>
+            {% elif run.delivery.status.value == 'attempted' %}
+              <span class="tag warn">Attempted, no answer recorded</span>
+            {% else %}
+              <span class="tag neutral">Not sent</span>
+            {% endif %}
+          </span>
+          <span class="stat-note">
+            {% if run.delivery.status.value == 'sent' %}
+              To {{ run.delivery.recipient }}
+              {% if run.delivery.sent_at %}at
+                <span class="mono">{{ run.delivery.sent_at.strftime('%H:%M') }} UTC</span>{% endif %}.
+            {% elif run.delivery.reason %}
+              {{ run.delivery.reason }}
+            {% else %}
+              No delivery has been recorded for this run. See Settings.
+            {% endif %}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="shell span-6">
+      <div class="core core-pad">
+        <div class="stat">
+          <span class="stat-label">Ran with</span>
+          <span class="stat-value small">
+            {{ run.universe_name }}{% if run.universe_size %} ·
+            {{ '{:,}'.format(run.universe_size) }} symbols{% endif %}
+          </span>
+          <span class="stat-note">
+            {{ run.engine }} engine v{{ run.library_version }} ·
+            top {{ run.settings_snapshot.shortlist_size }} kept ·
+            rules combine with AND.
+          </span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+{% if run.status.value == 'partial' %}
+  <section class="section section--tight reveal">
+    <div class="notice warn">
+      <span class="notice-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.25" stroke-linecap="round">
+          <path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4"></path><path d="M12 17h.01"></path>
+        </svg>
+      </span>
+      <span><strong>This scan only partly completed.</strong> {{ run.reason }}
+        Read the list below as a shortlist of what answered, not of the whole universe.</span>
+    </div>
+  </section>
+{% endif %}
+
+{# ---- the shortlist ------------------------------------------------------ #}
+<section class="section reveal">
+  <div class="section-head">
+    <h2>{% if run.shortlist %}The shortlist{% else %}Shortlist{% endif %}</h2>
+    <div class="btn-row">
+      {% if run.shortlist %}
+        <a class="btn quiet" href="/api/runs/{{ run.id }}/export.csv">Download CSV</a>
+        <a class="btn quiet" href="/api/runs/{{ run.id }}/export.xlsx">Download Excel</a>
+      {% endif %}
+      {% if not historical %}
+        <form method="post" action="/scan/run" data-busy="Scanning…">
+          <button class="btn" type="submit">Run again
+            <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="shell">
+    <div class="core">
+      {% if run.status.value == 'failed' %}
+        <div class="empty">
+          <span class="empty-mark" style="color:var(--loss);border-color:rgba(224,112,92,.35);">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.25" stroke-linecap="round">
+              <circle cx="12" cy="12" r="9"></circle><path d="m15 9-6 6"></path><path d="m9 9 6 6"></path>
+            </svg>
+          </span>
+          <h3>There is no shortlist for this run.</h3>
+          <p>The scan failed, so nothing was ranked — which is deliberate. A list built
+             from a scan that misfired would look exactly like a good morning.</p>
+          <p style="margin-top:1rem;color:var(--loss);">{{ run.reason }}</p>
+        </div>
+
+      {% elif not run.shortlist %}
+        <div class="empty">
+          <span class="empty-mark">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.25" stroke-linecap="round">
+              <circle cx="11" cy="11" r="7"></circle><path d="m20 20-4.5-4.5"></path>
+            </svg>
+          </span>
+          <h3>The scan ran. Nothing passed the filters.</h3>
+          <p>
+            {{ '{:,}'.format(run.scanned) }} symbols were measured against
+            {{ run.settings_snapshot.rules|length }} rule{{ '' if run.settings_snapshot.rules|length == 1 else 's' }}
+            and none satisfied all of them. This is a normal morning — the filters are
+            working, the market simply did not offer anything that fits.
+          </p>
+        </div>
+
+      {% else %}
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th class="num">#</th>
+                <th>Ticker</th>
+                {% for rule in run.settings_snapshot.rules %}
+                  <th class="num" title="{{ rule.label or rule.field }}">
+                    {{ rule.field }}
+                    {% if rule.field in retired %}<span class="retired">retired</span>{% endif %}
+                  </th>
+                {% endfor %}
+                <th class="num">Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for entry in run.shortlist %}
+                <tr>
+                  <td class="num rank">{{ entry.rank }}</td>
+                  <td>
+                    <span class="ticker">{{ entry.ticker }}</span>
+                    {% if entry.name %}<span class="company">{{ entry.name }}</span>{% endif %}
+                  </td>
+                  {% for rule in run.settings_snapshot.rules %}
+                    {% set reading = entry.readings | selectattr('field', 'equalto', rule.field) | first %}
+                    <td class="num">
+                      {% if reading %}
+                        <span class="reading-value">{{ reading.value | fmt }}</span>
+                        <span class="threshold">vs {{ reading | thresh }}</span>
+                        {% set width = bars.get((entry.rank, reading.field), 0) %}
+                        {% if width %}
+                          <span class="margin-bar" style="width:{{ width }}%"
+                                title="{{ '%.2f'|format(reading.margin) }} past its threshold"></span>
+                        {% endif %}
+                      {% else %}
+                        <span class="reading-value" style="color:var(--ink-faint);">—</span>
+                      {% endif %}
+                    </td>
+                  {% endfor %}
+                  <td class="num score-cell">{{ '%.2f'|format(entry.score) }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if run.shortlist %}
+    <p class="hint" style="margin-top:1rem;">
+      Each column is one active rule: the value this symbol read, and underneath it the
+      threshold it was measured against. The bar shows how far past that threshold the
+      reading sits, so a row that barely passed and a row that cleared it easily do not
+      look the same. Rules combine with AND — every row satisfies all of them.
+    </p>
+  {% endif %}
+</section>
+
+{% if skips %}
+  <section class="section reveal">
+    <div class="section-head">
+      <h2>Skipped symbols</h2>
+      <span class="tag warn">{{ skips|length }} not scanned</span>
+    </div>
+    <div class="shell">
+      <div class="core core-pad">
+        <p class="hint" style="margin-top:0;margin-bottom:1rem;">
+          These were in the universe but could not be measured. They were counted, never
+          silently dropped — the Universe page is where dead tickers get pruned.
+        </p>
+        <div class="chip-grid">
+          {% for symbol, reason in skips.items() %}
+            {% if loop.index <= 60 %}
+              <span class="chip skipped" title="{{ reason }}">{{ symbol }}</span>
+            {% endif %}
+          {% endfor %}
+        </div>
+        {% if skips|length > 60 %}
+          <p class="hint" style="margin-top:1rem;">
+            …and {{ skips|length - 60 }} more. The full list is on
+            <a href="/api/runs/{{ run.id }}/skips">the run's skip record</a>.
+          </p>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+{% endif %}
+
+{% endif %}
+{% endblock %}
+
+{% block stamp %}{% if run %}Showing run {{ run.id }} of
+  {{ run.started_at.strftime('%Y-%m-%d %H:%M') }} UTC{% else %}No run to show{% endif %}{% endblock %}

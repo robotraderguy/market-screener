@@ -7,6 +7,10 @@
 *.db-journal
 *.db-wal
 *.db-shm
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 
 # Python
 __pycache__/
@@ -21,6 +25,7 @@ env/
 
 # IDE
 .idea/
+.vscode/
 
 # Temporary scripts
 tmp_*.py

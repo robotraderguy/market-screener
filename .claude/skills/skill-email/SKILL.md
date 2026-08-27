@@ -22,6 +22,30 @@ If it exists already, update it in place; never duplicate a module. Treat this
 section as the complete specification — the user will type only the slash
 command.
 
+### The transport: SMTP where it works, HTTPS where it does not
+
+**Prefer plain SMTP, but establish that the host allows it BEFORE building
+around it.** Some hosts block outbound SMTP from application containers as an
+anti-spam measure, and the block is invisible until the first send: everything
+else the app does over the network keeps working, so the app looks healthy and
+only delivery fails.
+
+- **Probe the host early** — before the deploy is finished, not after the first
+  scheduled run misses. A single connection attempt to the mail host on 587
+  answers it.
+- **Diagnose blocks by ELIMINATION, varying one thing at a time**: the port, the
+  mail provider, the plan tier, the region, the egress mode. A block survives all
+  of them; a real misconfiguration falls to one. Guessing without eliminating is
+  how a session spends an hour on ports and TLS when the port was never it.
+- **Where SMTP is blocked, send over an HTTPS API instead.** This is the one case
+  that justifies a delivery service, and only this case: HTTPS is already proven
+  to work by every other request the app makes.
+- **Choose the transport by DERIVING it from which credential exists**, never
+  with a third setting naming which to use. A credential that is filled in is the
+  intent, and a switch that can disagree with the credentials eventually does.
+- **Only the send module knows there are two paths.** The message, the delivery
+  accounting and the never-send-twice rule are all unchanged.
+
 ### Sending — free, boring, reliable
 
 - **Plain SMTP with an app password**, from a mail account the owner controls.
@@ -166,6 +190,22 @@ place of the table.
 - **Prove the ugly client.** The styled table will be viewed in a client that
   strips it — check the plain-text alternative actually reads as a table, not
   a run-on line.
+- **A connection error is not a configuration error, and saying so misleads.**
+  "Wrong port or TLS mismatch" is good advice for a REFUSED connection and
+  actively harmful for an unreachable or timed-out one, which means the packets
+  never arrived. Say what the failure actually was: refused, timed out, or no
+  route. An error message that guesses sends the next person to the wrong place
+  with confidence.
+- **Report every address a host resolved to, with its own reason.** Standard
+  connect helpers walk each address DNS returns and re-raise only the LAST
+  failure, so one unreachable address hides what the others said. Name them
+  individually or the message describes the wrong problem.
+- **A compliance check that scans for forbidden words must exclude the
+  disclaimer.** The line denying a recommendation necessarily contains the word
+  "recommendation", and the line denying advice contains "advice". Strip the
+  disclaimer before scanning, or the check fails on the exact text that proves
+  compliance — and the temptation is then to weaken the disclaimer to satisfy
+  the test.
 - **Send failures are usually configuration.** Wrong port, TLS mismatch, app
   password revoked — the error text from the server names it, so keep it in
   the log verbatim; a summarised "auth failed" throws away the answer.

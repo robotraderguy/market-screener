@@ -47,6 +47,18 @@ platform steps wherever they disagree.
   schedule-path-triggered) run has written a run row and the email arrived,
   with the host's logs showing the trigger. "It should fire tomorrow" is not
   a verification.
+- **Railway services cannot open outbound SMTP connections.** Ports 25, 465
+  and 587 are blocked for services regardless of plan tier, region, or static
+  outbound IP, while HTTPS to the same hosts works normally. It is platform
+  policy, not a misconfiguration, and no code change routes around it. **A
+  build that emails must therefore deliver over an HTTPS API on this host** —
+  decide that before wiring SMTP credentials, not after the first send fails.
+- **A Railway SANDBOX is not a Railway SERVICE.** Sandboxes have unrestricted
+  networking; services are filtered. A probe from a sandbox proves nothing
+  about what a service can reach, and treating the two as equivalent produces a
+  confident, wrong conclusion. Probe from the service itself — a temporary
+  variable pointed at a different host, and reading which ERROR comes back, is
+  enough.
 - Health: the app's own health endpoint answers on the deployed URL; check
   it after every deploy.
 
@@ -119,6 +131,28 @@ Two related points:
   artifact. The rule is that the branch is named for what the repo CONTAINS,
   not for where the working copy came from.
 
+
+## ASK WHERE THE REPO GOES -- never infer it
+
+**The destination of a new repo is the user's decision and cannot be derived from
+the machine.** Which account, which name, public or private, a new repo or a
+branch on an existing one: none of that is visible in the working tree, and
+guessing wrong pushes code somewhere it does not belong -- occasionally somewhere
+public.
+
+Two specific traps:
+
+- **A cloned repo's `origin` belongs to wherever it was cloned FROM.** That may be
+  the user's own repo, a template they do not own, or a teaching repo. Do not push
+  to it, and do not rename it away on the assumption it is a stranger's.
+- **The CLI's ACTIVE account is not "who the user is".** `gh auth status` lists
+  every authenticated account and the active one is merely whichever was used
+  last. A repo returning `READ` permission means THE WRONG ACCOUNT IS ACTIVE, not
+  that the repo belongs to somebody else. Read all of `gh auth status` before
+  concluding anything about ownership; `gh auth switch -u <user>` selects the
+  right one.
+
+Ask, in one question, before creating anything.
 
 ## Pre-Work Interview
 
@@ -318,6 +352,27 @@ Then run the audit checklist.
    history — confirm before destroying it.
 
 ---
+
+# Platform CLI gotchas
+
+- **Creating a service with a repo flag can record the repo WITHOUT registering
+  the deploy webhook.** The CLI then displays the repo on the service, and a first
+  build may even succeed, while pushes silently never deploy — the worst shape of
+  failure, because everything looks connected. Verify the trigger exists rather
+  than trusting the display, and re-connect the source explicitly if it does not.
+  A push that produces no new deployment is the tell.
+- **A CLI several major versions behind fails in ways that look like your fault.**
+  An authentication call answering `404` is the signature: the command is correct
+  and the endpoint it targets no longer exists. Compare the installed version
+  against the current one before debugging credentials.
+- **A tool installed by one package manager shadows the one the bootstrap would
+  install.** The presence check passes, the version is years old, and nothing
+  reports a problem. When a CLI misbehaves, check WHERE it came from as well as
+  which version it is.
+- **Git Bash rewrites arguments that look like absolute paths.** A container mount
+  path such as `/data` becomes a Windows path before the CLI ever sees it, and the
+  error blames the value you passed. Prefix with `MSYS_NO_PATHCONV=1`, or use a
+  shell that does not translate.
 
 # Python build gotchas (source-build failures on the platform)
 

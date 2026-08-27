@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{#
+  The last-resort page. Every handler catches its own trouble, so reaching this
+  means something unforeseen happened — and even then the rule holds: a plain
+  message, never a stack trace, never a blank screen.
+#}
+{% block title %}Something broke · Screener{% endblock %}
+
+{% block body %}
+<header class="masthead">
+  <span class="eyebrow">Unexpected</span>
+  <h1>That page could not be drawn.</h1>
+  <p class="lede">
+    The app is still running and your data is untouched — this was a fault rendering
+    the page, not a fault in a scan. The full detail is in the server log.
+  </p>
+  {% if detail %}
+    <div class="notice bad" style="margin-top:2rem;">
+      <span class="notice-mark" aria-hidden="true">!</span>
+      <span class="mono" style="font-size:0.8rem;">{{ detail }}</span>
+    </div>
+  {% endif %}
+  <div class="btn-row" style="margin-top:2rem;">
+    <a class="btn primary" href="/">Back to this morning
+      <span class="btn-icon" aria-hidden="true">&#8599;</span></a>
+    <a class="btn quiet" href="/settings">Check settings</a>
+  </div>
+</header>
+{% endblock %}
+
+{% block stamp %}Error page{% endblock %}

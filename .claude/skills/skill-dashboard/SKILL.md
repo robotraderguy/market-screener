@@ -296,6 +296,17 @@ preferences:
 - **A save that lands mid-scan must not tear a run.** The scan reads its
   settings once at start (the snapshot); an edit during a run applies to the
   next one, same as any other — never half-old, half-new.
+- **A page that reports configuration must report what the RUNNING PROCESS
+  holds, not what a file says.** An environment variable set on the process
+  overrides the file, so a page that reads the file can show "configured" while
+  the app cannot actually do the thing. Reading it from the live settings is
+  correct even when it produces a confusing answer — the confusing answer is
+  true, and the reassuring one is not.
+- **A compliance word-scan must exclude the disclaimer and any field names the
+  data source supplies.** The disclaimer necessarily contains the words it
+  denies, and a searchable field catalog will contain terms like "profit" that
+  are names rather than claims. Scan the pages that present the shortlist, with
+  the disclaimer stripped, or the check fails on text that is doing its job.
 - **Nothing here is worth a client runtime.** If a requirement seems to call
   for live updates, re-read the spec — a reload is the refresh mechanism, and
   adding polling is the easiest way to drift out of scope without noticing.

@@ -1,0 +1,329 @@
+{% extends "base.html" %}
+{#
+  The rules, each as a card, generated from the engine's OWN field catalog.
+  Nothing on this page is a hard-coded list of filters: a field the engine does
+  not support simply is not offered.
+
+  Test this page with the catalog MISSING — an empty dropdown with no
+  explanation looks exactly like a screener with no filters, which is why the
+  unavailable case gets a plain line of its own and leaves the rules visible.
+#}
+{% block title %}Filters · Screener{% endblock %}
+
+{% block body %}
+
+<header class="masthead">
+  <span class="eyebrow">{{ rules|length }} rule{{ '' if rules|length == 1 else 's' }} ·
+    combined with AND</span>
+  <h1>What makes the list.</h1>
+  <p class="lede">
+    A rule is a field, a comparison, and one or two values. Every rule must pass for a
+    symbol to become a candidate. Changes apply at the <strong>next scan</strong>.
+  </p>
+</header>
+
+{# ---- the two lines this page must always state ------------------------- #}
+<section class="section section--tight reveal">
+  <div class="notice {% if not engine.catalog_ok %}bad{% endif %}">
+    <span class="notice-mark" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.25" stroke-linecap="round">
+        <circle cx="12" cy="12" r="9"></circle><path d="M12 8v5"></path><path d="M12 16h.01"></path>
+      </svg>
+    </span>
+    <span>
+      {% if engine.catalog_ok %}
+        Showing the <strong>{{ engine.name }}</strong> engine's catalog —
+        <span class="mono">{{ '{:,}'.format(engine.field_count) }}</span> filterable fields
+        (library v{{ engine.version }}). The fields on offer change with the engine.
+        <strong>Rules combine with AND</strong>: grouped either/or conditions are out of
+        scope for this build, because the evidence under each shortlist row is a flat
+        list of readings and a nested condition has nowhere honest to render.
+      {% else %}
+        <strong>The {{ engine.name }} engine's field catalog could not be read, so no new
+        rules can be added or changed right now.</strong>
+        Your existing rules below are unaffected and the next scan will still use them —
+        but the scan will fail rather than rank on a field it cannot confirm.
+        <br><span class="mono" style="font-size:0.78rem;">{{ engine.catalog_error }}</span>
+      {% endif %}
+    </span>
+  </div>
+</section>
+
+{# ---- the rule cards ----------------------------------------------------- #}
+<section class="section reveal">
+  <div class="section-head">
+    <h2>Active rules</h2>
+    <form method="post" action="/filters/restore"
+          data-confirm="Replace every rule with the three this build ships with?">
+      <button class="btn quiet" type="submit">Restore the seeded set</button>
+    </form>
+  </div>
+
+  <div class="stack">
+    {% for rule in rules %}
+      {% set spec = catalog.get(rule.field) %}
+      <div class="shell">
+        <div class="core core-pad">
+
+          <div class="section-head" style="margin-bottom:1rem;">
+            <div style="min-width:0;">
+              <h3 style="margin-bottom:0.25rem;">
+                <span class="mono">{{ rule.field }}</span>
+                {% if not spec and engine.catalog_ok %}
+                  <span class="retired">not in catalog</span>
+                {% endif %}
+                {% if not rule.active %}
+                  <span class="tag neutral" style="margin-left:0.4rem;">Inactive</span>
+                {% endif %}
+              </h3>
+              <p class="hint" style="margin:0;">
+                {{ rule.label or 'No description — add one so the shortlist explains itself.' }}
+              </p>
+            </div>
+            <div class="btn-row" style="flex:none;">
+              {% if rules|length > 1 %}
+                <form method="post" action="/filters/{{ rule.id }}/delete"
+                      data-confirm="Remove the rule on {{ rule.field }}?">
+                  <button class="btn quiet danger" type="submit">Remove</button>
+                </form>
+              {% else %}
+                <span class="tag neutral">Last rule — cannot be removed</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <form method="post" action="/filters/{{ rule.id }}/update">
+            <div class="form-grid">
+              <div class="field">
+                <label for="f{{ rule.id }}-field">Field</label>
+                <input id="f{{ rule.id }}-field" class="mono" type="text" name="field"
+                       value="{{ rule.field }}" list="catalog-fields" required>
+              </div>
+              <div class="field">
+                <label for="f{{ rule.id }}-cmp">Comparison</label>
+                <select id="f{{ rule.id }}-cmp" name="comparison">
+                  {% for c in allowed[spec.type] if spec %}
+                    <option value="{{ c.value }}"
+                            {% if c == rule.comparison %}selected{% endif %}>{{ c.value }}</option>
+                  {% endfor %}
+                  {% if not spec %}
+                    <option value="{{ rule.comparison.value }}" selected>{{ rule.comparison.value }}</option>
+                  {% endif %}
+                </select>
+              </div>
+              <div class="field">
+                <label for="f{{ rule.id }}-value">
+                  {% if rule.comparison in two_valued %}Low edge{% else %}Value{% endif %}
+                </label>
+                <input id="f{{ rule.id }}-value" class="mono" type="text" name="value"
+                       value="{{ rule.value }}"
+                       {% if spec and spec.unit %}aria-describedby="f{{ rule.id }}-unit"{% endif %}>
+                {% if spec and spec.unit %}
+                  <span class="hint" id="f{{ rule.id }}-unit">in {{ spec.unit }}</span>
+                {% endif %}
+              </div>
+              <div class="field">
+                <label for="f{{ rule.id }}-value2">High edge</label>
+                <input id="f{{ rule.id }}-value2" class="mono" type="text" name="value2"
+                       value="{{ rule.value2 if rule.value2 is not none else '' }}"
+                       placeholder="{% if rule.comparison in two_valued %}required{% else %}not used{% endif %}">
+              </div>
+              <div class="field">
+                <label>Options</label>
+                <label class="check">
+                  <input type="checkbox" name="compare_to_field" value="1"
+                         {% if rule.value_is_field %}checked{% endif %}>
+                  Value names another field
+                </label>
+                <label class="check">
+                  <input type="checkbox" name="active" value="1"
+                         {% if rule.active %}checked{% endif %}>
+                  Active
+                </label>
+              </div>
+            </div>
+
+            <div class="field" style="margin-top:1rem;">
+              <label for="f{{ rule.id }}-label">What this rule means</label>
+              <input id="f{{ rule.id }}-label" type="text" name="label" value="{{ rule.label }}"
+                     placeholder="Plain English — this is the column heading on the shortlist">
+            </div>
+
+            <div class="btn-row" style="margin-top:1.1rem;justify-content:space-between;">
+              <span class="hint">
+                {% if spec %}
+                  {{ spec.type.value }} field.
+                  {% if spec.choices %}Allowed: {{ spec.choices[:6] | join(', ') }}{% if spec.choices|length > 6 %}, …{% endif %}{% endif %}
+                {% else %}
+                  This field is not in the current catalog.
+                {% endif %}
+                Applies at the next scan.
+              </span>
+              <button class="btn {% if not engine.catalog_ok %}disabled{% endif %}" type="submit"
+                      {% if not engine.catalog_ok %}disabled{% endif %}>Save
+                <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+            </div>
+          </form>
+
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+{# ---- add a rule --------------------------------------------------------- #}
+<section class="section reveal">
+  <h2>Add a rule</h2>
+  <div class="shell">
+    <div class="core core-pad">
+      {% if not engine.catalog_ok %}
+        <p class="hint" style="margin:0;">
+          Adding a rule needs the field catalog, which is unreachable right now. The
+          reason is in the line at the top of this page.
+        </p>
+      {% else %}
+        <form method="post" action="/filters/add">
+          <div class="form-grid">
+            <div class="field">
+              <label for="add-field">Field</label>
+              <input id="add-field" class="mono" type="text" name="field" list="catalog-fields"
+                     placeholder="start typing…" required>
+              <span class="hint">Autocompletes from the engine's catalog.</span>
+            </div>
+            <div class="field">
+              <label for="add-cmp">Comparison</label>
+              <select id="add-cmp" name="comparison">
+                <option value="gte">gte</option><option value="gt">gt</option>
+                <option value="lte">lte</option><option value="lt">lt</option>
+                <option value="between">between</option>
+                <option value="not_between">not_between</option>
+                <option value="eq">eq</option><option value="neq">neq</option>
+                <option value="in">in</option><option value="not_in">not_in</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="add-value">Value / low edge</label>
+              <input id="add-value" class="mono" type="text" name="value" required>
+            </div>
+            <div class="field">
+              <label for="add-value2">High edge</label>
+              <input id="add-value2" class="mono" type="text" name="value2"
+                     placeholder="between only">
+            </div>
+            <div class="field">
+              <label>Options</label>
+              <label class="check">
+                <input type="checkbox" name="compare_to_field" value="1">
+                Value names another field
+              </label>
+            </div>
+          </div>
+          <div class="field" style="margin-top:1rem;">
+            <label for="add-label">What this rule means</label>
+            <input id="add-label" type="text" name="label"
+                   placeholder="e.g. Relative volume at least 1.5x — unusual interest">
+          </div>
+          <div class="btn-row" style="margin-top:1.1rem;">
+            <button class="btn primary" type="submit">Add rule
+              <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+{# ---- browse the catalog: grouped and searchable ------------------------- #}
+{% if engine.catalog_ok %}
+<section class="section reveal">
+  <div class="section-head">
+    <h2>Browse the catalog</h2>
+    <span class="tag neutral">
+      {{ '{:,}'.format(match_count) }} of {{ '{:,}'.format(total_fields) }} fields
+    </span>
+  </div>
+  <div class="shell">
+    <div class="core core-pad">
+      <form method="get" action="/filters">
+        <div class="form-grid">
+          <div class="field" style="grid-column:span 3;">
+            <label for="q">Search</label>
+            <input id="q" class="mono" type="text" name="q" value="{{ query }}"
+                   placeholder="volume, rsi, sma, market cap…">
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button class="btn" type="submit">Search
+              <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+          </div>
+        </div>
+      </form>
+
+      <p class="hint" style="margin-top:1rem;">
+        Grouped by the catalog's own field type, because the source publishes no
+        categories of its own — inventing some would be putting a shape on the data
+        that the source never claimed. A type decides which comparisons a field allows.
+      </p>
+
+      <hr class="divider">
+
+      {% for group, fields in grouped.items() %}
+        <h3 style="margin-top:1.25rem;">
+          {{ group }}
+          <span class="hint" style="font-weight:400;">
+            — {{ '{:,}'.format(group_totals[group]) }} field{{ '' if group_totals[group] == 1 else 's' }}
+            {% if group_totals[group] > fields|length %}(showing {{ fields|length }}){% endif %}
+          </span>
+        </h3>
+        <div class="chip-grid">
+          {% for f in fields %}
+            <span class="chip" title="{{ f.label }}{% if f.unit %} ({{ f.unit }}){% endif %}">
+              {{ f.name }}</span>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="hint">Nothing in the catalog matches “{{ query }}”.</p>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{# ---- shortlist size ----------------------------------------------------- #}
+<section class="section reveal">
+  <h2>Shortlist size</h2>
+  <div class="shell">
+    <div class="core core-pad">
+      <form method="post" action="/filters/shortlist-size">
+        <div class="form-grid">
+          <div class="field">
+            <label for="size">Rows kept</label>
+            <input id="size" type="number" name="shortlist_size" min="1" max="200"
+                   value="{{ shortlist_size }}">
+            <span class="hint">Ships as {{ defaults.shortlist_size }}. Between 1 and 200.</span>
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button class="btn" type="submit">Save
+              <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+          </div>
+        </div>
+        <p class="hint" style="margin-top:0.9rem;">
+          How many candidates the scan keeps after ranking. Applies at the next scan.
+        </p>
+      </form>
+    </div>
+  </div>
+</section>
+
+{# One datalist, shared by every field input on the page. Native autocomplete
+   over the whole catalog with no client-side code at all. #}
+<datalist id="catalog-fields">
+  {% for name in catalog %}<option value="{{ name }}"></option>{% endfor %}
+</datalist>
+
+{% endblock %}
+
+{% block stamp %}{{ engine.name }} engine{% if engine.catalog_ok %} ·
+  {{ '{:,}'.format(engine.field_count) }} fields{% else %} · catalog unavailable{% endif %}{% endblock %}

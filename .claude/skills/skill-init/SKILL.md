@@ -360,6 +360,11 @@ merely slow. If you can't predict roughly how long something should take, that
 is the signal to say what you're about to run and why before running it, rather
 than guessing at a ceiling.
 
+**Verification scripts live in `tests/`, build scripts live in `scripts/`.**
+The two are run by different people for different reasons: one checks that the
+build is correct, the other produces something the build needs. Mixed into one
+directory it stops being obvious which is which.
+
 **Never commit secrets.** The real `.env`, API keys, and account ids stay out of
 git and off the screen. `.env.example` is the only one that ships.
 
@@ -368,6 +373,22 @@ If a piece of work starts reading a new environment variable, that file has to
 learn about it immediately — otherwise it drifts out of date, and the first
 sign is the deployed app behaving differently from the local one for no visible
 reason.
+
+**Never point a running app at different storage than the user's.** Starting
+the app with an overridden database path, or any other redirected store, is the
+fastest way to make somebody's work vanish: their runs, their settings and their
+history are all still there, in a file the app has stopped reading. The page
+goes blank, nothing errors, and it reads as data loss. If a throwaway store is
+genuinely needed for a check, use it for that check only, say so at the time,
+and put the app back afterwards — never leave a session with the app pointed
+somewhere the user did not choose.
+
+**Test state is not free — put back whatever you changed.** Exercising a form
+means creating records, switching an active selection, or changing a threshold,
+and every one of those is still in effect when you finish. The next thing the
+user does runs against your test state and produces a result that looks wrong
+for reasons they cannot see. Undo it in the same breath as making it, and say
+what you touched.
 
 **Your own working files do not belong in the project.** Scratch scripts,
 debug dumps, notes to yourself and one-off checks are yours, not the user's:

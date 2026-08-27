@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{#
+  The page that answers "did it really run every morning?" — which is the claim
+  the whole build makes, so the evidence lives here.
+
+  Each row opens that day's scan in the SAME layout as the Scan page, drawn
+  against the settings snapshot that run recorded rather than today's.
+#}
+{% block title %}History · Screener{% endblock %}
+
+{% block body %}
+
+<header class="masthead">
+  <span class="eyebrow">Every run, newest first</span>
+  <h1>Did it run?</h1>
+  <p class="lede">
+    Every scan this deployment has made, whether it found anything, and whether the
+    morning email got out. A run is recorded even when it fails or finds nothing —
+    a morning with no row at all would be indistinguishable from a schedule that
+    never fired.
+  </p>
+</header>
+
+<section class="section reveal">
+  {% if not runs %}
+    <div class="shell">
+      <div class="core">
+        <div class="empty">
+          <span class="empty-mark">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.25" stroke-linecap="round">
+              <circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>
+            </svg>
+          </span>
+          <h3>No runs yet.</h3>
+          <p>
+            Nothing has been scanned on this deployment.
+            {% if schedule.ok and schedule.next_fire %}
+              The first scheduled scan is
+              <strong class="mono">{{ schedule.next_fire.strftime('%A %d %B, %H:%M') }} UTC</strong>.
+            {% else %}
+              The schedule could not be read — see Settings.
+            {% endif %}
+          </p>
+        </div>
+      </div>
+    </div>
+  {% else %}
+    <div class="shell">
+      <div class="core">
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Scan</th>
+                <th>Universe</th>
+                <th class="num">Scanned</th>
+                <th class="num">Skipped</th>
+                <th class="num">Passed</th>
+                <th>Outcome</th>
+                <th>Email</th>
+                <th class="num">Took</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for r in runs %}
+                <tr>
+                  <td>
+                    <a class="ticker" href="/runs/{{ r.id }}"
+                       style="color:var(--ink);">{{ r.started_at.strftime('%Y-%m-%d') }}</a>
+                    <span class="company">{{ r.started_at.strftime('%H:%M') }} UTC ·
+                      {{ r.engine }}</span>
+                  </td>
+                  <td>{{ r.universe_name }}</td>
+                  <td class="num">{{ '{:,}'.format(r.scanned) }}</td>
+                  <td class="num">
+                    {% if r.skipped %}<span style="color:var(--caution);">{{ r.skipped }}</span>
+                    {% else %}<span style="color:var(--ink-faint);">0</span>{% endif %}
+                  </td>
+                  <td class="num">{{ r.shortlist_count }}</td>
+                  <td>
+                    {% if r.status.value == 'complete' %}<span class="tag good">Complete</span>
+                    {% elif r.status.value == 'partial' %}<span class="tag warn">Partial</span>
+                    {% elif r.status.value == 'failed' %}<span class="tag bad">Failed</span>
+                    {% else %}<span class="tag neutral">{{ r.status.value }}</span>{% endif %}
+                  </td>
+                  <td>
+                    {% if r.delivery_status.value == 'sent' %}<span class="tag good">Sent</span>
+                    {% elif r.delivery_status.value == 'failed' %}<span class="tag bad">Failed</span>
+                    {% elif r.delivery_status.value == 'attempted' %}<span class="tag warn">Unknown</span>
+                    {% else %}<span class="tag neutral">Not sent</span>{% endif %}
+                  </td>
+                  <td class="num" style="color:var(--ink-faint);">
+                    {{ '%.1fs'|format((r.duration_ms or 0) / 1000) }}
+                  </td>
+                  <td class="num" style="white-space:nowrap;">
+                    <a class="btn quiet" href="/runs/{{ r.id }}">Open</a>
+                    <a class="btn quiet" href="/api/runs/{{ r.id }}/export.csv">CSV</a>
+                    <a class="btn quiet" href="/api/runs/{{ r.id }}/export.xlsx">Excel</a>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <p class="hint" style="margin-top:1rem;">
+      Opening a run shows it against the settings it actually ran with — its universe,
+      its rules, its thresholds — not today's. A downloaded file carries the same
+      status the page shows, so a partial or failed run never exports looking healthier
+      than it was.
+    </p>
+  {% endif %}
+</section>
+
+{% endblock %}
+
+{% block stamp %}{{ runs|length }} run{{ '' if runs|length == 1 else 's' }} listed{% endblock %}

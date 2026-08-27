@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{#
+  Delivery and the operational truth in one place — the health corner of the app.
+
+  A failure that belongs to no particular run still has to appear somewhere:
+  the Scan page carries it on the run stamp, and the detail lives here.
+
+  Secrets are shown as set-or-not with the environment variable named, never as
+  a value and never in a form. The owner's real address never appears whole.
+#}
+{% block title %}Settings · Screener{% endblock %}
+
+{% block body %}
+
+<header class="masthead">
+  <span class="eyebrow">Delivery · schedule · engine · health</span>
+  <h1>How it runs.</h1>
+  <p class="lede">
+    What the app owns is editable here. What a browser must never be allowed to change —
+    the mail credentials and the schedule — lives in the environment, and this page can
+    only report it.
+  </p>
+</header>
+
+{# ---- health at a glance ------------------------------------------------- #}
+<section class="section reveal">
+  <div class="bento">
+
+    <div class="shell span-4">
+      <div class="core core-pad">
+        <div class="stat">
+          <span class="stat-label">Last run</span>
+          <span class="stat-value small">
+            {% if not last_run %}<span class="tag neutral">Never</span>
+            {% elif last_run.status.value == 'complete' %}<span class="tag good">Complete</span>
+            {% elif last_run.status.value == 'partial' %}<span class="tag warn">Partial</span>
+            {% else %}<span class="tag bad">Failed</span>{% endif %}
+          </span>
+          <span class="stat-note">
+            {% if last_run %}
+              <span class="mono">{{ last_run.started_at.strftime('%Y-%m-%d %H:%M') }} UTC</span>
+              · {{ '%.1f'|format((last_run.duration_ms or 0) / 1000) }}s
+              · {{ '{:,}'.format(last_run.scanned) }} scanned
+              {% if last_run.reason %}<br>{{ last_run.reason }}{% endif %}
+            {% else %}
+              The screener has not run on this deployment yet.
+            {% endif %}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="shell span-4">
+      <div class="core core-pad">
+        <div class="stat">
+          <span class="stat-label">Data source at last run</span>
+          <span class="stat-value small">
+            {% if engine.catalog_ok %}<span class="tag good">Answering</span>
+            {% else %}<span class="tag bad">Not answering</span>{% endif %}
+          </span>
+          <span class="stat-note">
+            {% if engine.catalog_ok %}
+              The {{ engine.name }} engine's catalog loaded —
+              <span class="mono">{{ '{:,}'.format(engine.field_count) }}</span> fields.
+            {% else %}
+              {{ engine.catalog_error or 'The field catalog could not be read.' }}
+              A scan will record a failure rather than rank on fields it cannot confirm.
+            {% endif %}
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="shell span-4">
+      <div class="core core-pad">
+        <div class="stat">
+          <span class="stat-label">Last send</span>
+          <span class="stat-value small">
+            {% if not last_run %}<span class="tag neutral">Nothing sent</span>
+            {% elif last_run.delivery.status.value == 'sent' %}<span class="tag good">Sent</span>
+            {% elif last_run.delivery.status.value == 'failed' %}<span class="tag bad">Failed</span>
+            {% elif last_run.delivery.status.value == 'attempted' %}<span class="tag warn">Unknown</span>
+            {% else %}<span class="tag neutral">Not attempted</span>{% endif %}
+          </span>
+          <span class="stat-note">
+            {% if last_run and last_run.delivery.status.value == 'sent' %}
+              To {{ last_run.delivery.recipient }}
+              {% if last_run.delivery.sent_at %}
+                at <span class="mono">{{ last_run.delivery.sent_at.strftime('%H:%M') }} UTC</span>{% endif %}.
+            {% elif last_run and last_run.delivery.reason %}
+              {{ last_run.delivery.reason }}
+            {% else %}
+              No delivery recorded for the most recent run.
+            {% endif %}
+          </span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+{# ---- delivery ----------------------------------------------------------- #}
+<section class="section reveal">
+  <h2>Delivery</h2>
+  <div class="shell">
+    <div class="core core-pad">
+
+      {% if not mail_ok %}
+        <div class="notice bad" style="margin-bottom:1.5rem;">
+          <span class="notice-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.25" stroke-linecap="round">
+              <path d="M12 3 2 20h20L12 3z"></path><path d="M12 10v4"></path><path d="M12 17h.01"></path>
+            </svg>
+          </span>
+          <span><strong>This app cannot send email yet.</strong> {{ mail_detail }}</span>
+        </div>
+      {% endif %}
+
+      <form method="post" action="/settings/recipient">
+        <div class="form-grid">
+          <div class="field" style="grid-column:span 2;">
+            <label for="email_to">Where the morning email goes</label>
+            <input id="email_to" type="email" name="email_to"
+                   placeholder="{{ recipient }}" required>
+            <span class="hint">
+              Currently <span class="mono">{{ recipient }}</span>. Shown partially on
+              purpose — the full address never renders anywhere in this app. Entering a
+              new address is how it changes. One recipient, no list, no CC.
+            </span>
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button class="btn" type="submit">Change
+              <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+          </div>
+        </div>
+      </form>
+
+      <hr class="divider">
+
+      <div class="section-head" style="margin-bottom:0.75rem;">
+        <div>
+          <h3>Prove it works</h3>
+          <p class="hint" style="margin:0;">
+            Sends the latest run's email to the current address right now and reports the
+            mail server's answer here. It overrides the one-send-per-run guard on
+            purpose, so it can be repeated.
+          </p>
+        </div>
+        <form method="post" action="/settings/test-email" data-busy="Sending…">
+          <button class="btn primary {% if not mail_ok %}disabled{% endif %}" type="submit"
+                  {% if not mail_ok %}disabled{% endif %}>Send a test email
+            <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+        </form>
+      </div>
+
+      <hr class="divider">
+
+      <h3>How mail leaves this app</h3>
+      <p class="hint" style="margin-bottom:1rem;">
+        Read from the environment and from nowhere else. No page can show these values
+        and no form can change them — which is the point, because a web form that can
+        reach a credential is a web form that can leak one. The transport is not a
+        setting: it is whichever credential is filled in.
+      </p>
+      <dl class="kv">
+        <dt>Transport</dt>
+        <dd>
+          {% if uses_api %}
+            <span class="tag good">HTTPS API</span>
+            <span class="hint">— SMTP is unavailable on this host, so the message
+              goes out over port 443.</span>
+          {% else %}
+            <span class="tag good">SMTP</span>
+            <span class="hint">— set <span class="mono">RESEND_API_KEY</span> to send
+              over HTTPS instead, which is required on hosts that block SMTP.</span>
+          {% endif %}
+        </dd>
+        {% if uses_api %}
+          <dt>Sends from</dt><dd class="mono">{{ mail_from }}</dd>
+          <dt>API key</dt>
+          <dd>
+            {% if api_key_set %}<span class="tag good">Set</span>
+            {% else %}<span class="tag bad">Not set</span>{% endif %}
+            <span class="hint">— <span class="mono">RESEND_API_KEY</span> in the environment.</span>
+          </dd>
+        {% else %}
+          <dt>Host</dt><dd class="mono">{{ smtp_host }}:{{ smtp_port }}</dd>
+          <dt>Account</dt><dd class="mono">{{ smtp_user_masked }}</dd>
+          <dt>App password</dt>
+          <dd>
+            {% if smtp_set %}<span class="tag good">Set</span>
+            {% else %}<span class="tag bad">Not set</span>{% endif %}
+            <span class="hint">— <span class="mono">SMTP_PASSWORD</span> in the environment.
+              Use your provider's app password, never the account's own login.</span>
+          </dd>
+        {% endif %}
+      </dl>
+
+    </div>
+  </div>
+</section>
+
+{# ---- schedule and engine ------------------------------------------------ #}
+<section class="section reveal">
+  <div class="bento">
+
+    <div class="shell span-6">
+      <div class="core core-pad">
+        <h3>The schedule</h3>
+        <p class="hint" style="margin-bottom:1rem;">
+          Read-only. The schedule belongs to the host's scheduler, so this app can report
+          it but never change it.
+        </p>
+        <dl class="kv" style="grid-template-columns:9rem 1fr;">
+          <dt>Configured</dt><dd class="mono">{{ schedule.expression }}</dd>
+          <dt>Which means</dt>
+          <dd>
+            {% if schedule.ok %}{{ schedule.readable }}
+            {% else %}<span class="tag bad">Unreadable</span>{% endif %}
+          </dd>
+          <dt>Next fire</dt>
+          <dd class="mono">
+            {% if schedule.next_fire %}{{ schedule.next_fire.strftime('%a %d %b %Y, %H:%M') }} UTC
+            {% else %}—{% endif %}
+          </dd>
+          <dt>Change it</dt>
+          <dd><span class="mono">SCAN_CRON</span> in the environment, then redeploy.</dd>
+        </dl>
+        {% if not schedule.ok %}
+          <div class="notice bad" style="margin-top:1rem;">
+            <span class="notice-mark" aria-hidden="true">!</span>
+            <span>{{ schedule.error }}</span>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="shell span-6">
+      <div class="core core-pad">
+        <h3>The scan engine</h3>
+        <p class="hint" style="margin-bottom:1rem;">
+          Read-only here. Changing where the numbers come from is not something a browser
+          gets to do — it is <span class="mono">SCAN_ENGINE</span> in the environment.
+        </p>
+        <dl class="kv" style="grid-template-columns:9rem 1fr;">
+          <dt>Active</dt><dd class="mono">{{ engine.name }}</dd>
+          <dt>Library</dt><dd class="mono">v{{ engine.version or '—' }} (pinned)</dd>
+          <dt>Field catalog</dt>
+          <dd>
+            {% if engine.catalog_ok %}<span class="tag good">Loaded</span>
+              <span class="hint">{{ '{:,}'.format(engine.field_count) }} fields</span>
+            {% else %}<span class="tag bad">Unavailable</span>{% endif %}
+          </dd>
+          <dt>Whole market</dt>
+          <dd>
+            {% if engine.market_capable %}Can scan it in one query.
+            {% else %}Works symbol by symbol — a named watchlist is required.{% endif %}
+          </dd>
+          <dt>Available</dt><dd class="mono">{{ engines | join(', ') }}</dd>
+        </dl>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+{# ---- the change record -------------------------------------------------- #}
+<section class="section reveal">
+  <div class="section-head">
+    <h2>What has changed</h2>
+    <span class="tag neutral">{{ changes|length }} most recent</span>
+  </div>
+  <div class="shell">
+    <div class="core">
+      {% if not changes %}
+        <div class="empty">
+          <span class="empty-mark">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                 stroke-width="1.25" stroke-linecap="round">
+              <path d="M4 7h16"></path><path d="M4 12h16"></path><path d="M4 17h10"></path>
+            </svg>
+          </span>
+          <h3>Nothing has been changed yet.</h3>
+          <p>Every edit to a setting, a rule or a watchlist is recorded here with its old
+             and new value, so “why did this morning look different?” is answerable from
+             the record rather than from memory.</p>
+        </div>
+      {% else %}
+        <div class="table-scroll">
+          <table>
+            <thead>
+              <tr><th>When</th><th>Where</th><th>What</th><th>From</th><th>To</th></tr>
+            </thead>
+            <tbody>
+              {% for c in changes %}
+                <tr>
+                  <td class="mono" style="white-space:nowrap;color:var(--ink-faint);">
+                    {{ c.changed_at.strftime('%Y-%m-%d %H:%M') }}
+                  </td>
+                  <td><span class="tag neutral">{{ c.subject }}</span></td>
+                  <td>{{ c.what }}</td>
+                  <td class="mono" style="color:var(--ink-faint);">{{ c.old_value or '—' }}</td>
+                  <td class="mono">{{ c.new_value or '—' }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+  <p class="hint" style="margin-top:1rem;">
+    Every change applies at the <strong>next scan</strong>. Nothing re-ranks
+    retroactively, and a run always displays against the settings snapshot it recorded.
+  </p>
+</section>
+
+{% endblock %}
+
+{% block stamp %}{{ engine.name }} engine · mail
+  {{ 'configured' if mail_ok else 'not configured' }}{% endblock %}

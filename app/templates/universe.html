@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{#
+  The watchlists — plural. Several named universes, exactly one ACTIVE, and the
+  active one is what the scan reads.
+
+  Every seeded list shows where it came from and when it was fetched. A
+  watchlist named after an index is a watchlist named after an index, not an
+  official index product, and one dated line is what keeps that honest.
+#}
+{% block title %}Universe · Screener{% endblock %}
+
+{% block body %}
+
+<header class="masthead">
+  <span class="eyebrow">{{ universes|length }} watchlists · one active</span>
+  <h1>What gets scanned.</h1>
+  <p class="lede">
+    The scan reads exactly one of these each morning. Switching the active universe,
+    or editing the symbols inside one, applies at the <strong>next scan</strong> —
+    this morning's result never changes retroactively.
+  </p>
+</header>
+
+<section class="section reveal">
+  <div class="section-head">
+    <h2>The watchlists</h2>
+    {% if not engine.market_capable %}
+      <span class="tag warn">{{ market_name }} unavailable on the {{ engine.name }} engine</span>
+    {% endif %}
+  </div>
+
+  <div class="stack">
+    {% for u in universes %}
+      {% set blocked = u.is_market and not engine.market_capable %}
+      <div class="shell">
+        <div class="core core-pad">
+          <div class="row-item {% if u.is_active %}is-active{% endif %}
+                      {% if blocked %}is-off{% endif %}" style="border:0;background:none;padding:0;">
+            <div style="min-width:0;">
+              <h3 style="margin-bottom:0.3rem;">
+                {{ u.name }}
+                {% if u.is_active %}<span class="tag good" style="margin-left:0.5rem;">Active</span>{% endif %}
+                {% if blocked %}<span class="tag warn" style="margin-left:0.5rem;">Not available</span>{% endif %}
+              </h3>
+              <p class="hint" style="margin:0;">
+                {% if u.is_market %}
+                  No symbol restriction — the whole screenable market.
+                  {% if blocked %}
+                    The <strong>{{ engine.name }}</strong> engine works symbol by symbol, so it
+                    cannot be asked for every US stock. Switch the engine to use this.
+                  {% endif %}
+                {% else %}
+                  <span class="mono">{{ '{:,}'.format(u.symbol_count) }}</span> symbols.
+                {% endif %}
+                {% if u.source %}<br><span style="opacity:0.85;">{{ u.source }}</span>{% endif %}
+              </p>
+            </div>
+            <div class="btn-row" style="flex:none;">
+              {% if not u.is_active %}
+                <form method="post" action="/universe/activate">
+                  <input type="hidden" name="name" value="{{ u.name }}">
+                  <button class="btn {% if blocked %}disabled{% endif %}" type="submit"
+                          {% if blocked %}disabled{% endif %}>Make active
+                    <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+                </form>
+              {% endif %}
+              {% if not u.is_market %}
+                <a class="btn quiet" href="/universe?selected={{ u.name | urlencode }}">Edit</a>
+              {% endif %}
+              {% if not u.is_active and not u.is_market and universes|length > 1 %}
+                <form method="post" action="/universe/delete"
+                      data-confirm="Delete the universe {{ u.name }}? Its symbol list is not recoverable.">
+                  <input type="hidden" name="name" value="{{ u.name }}">
+                  <button class="btn quiet danger" type="submit">Delete</button>
+                </form>
+              {% endif %}
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</section>
+
+{# ---- create a new one -------------------------------------------------- #}
+<section class="section reveal">
+  <h2>Create a watchlist</h2>
+  <div class="shell">
+    <div class="core core-pad">
+      <form method="post" action="/universe/create">
+        <div class="form-grid">
+          <div class="field">
+            <label for="new-name">Name</label>
+            <input id="new-name" type="text" name="name" placeholder="Energy majors" required>
+          </div>
+          <div class="field" style="grid-column:span 2;">
+            <label for="new-symbols">Symbols (optional)</label>
+            <input id="new-symbols" class="mono" type="text" name="symbols"
+                   placeholder="XOM CVX COP  — spaces or commas">
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button class="btn primary" type="submit">Create
+              <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+          </div>
+        </div>
+        <p class="hint" style="margin-top:0.9rem;">
+          A new watchlist is not active until you switch to it.
+        </p>
+      </form>
+    </div>
+  </div>
+</section>
+
+{# ---- edit the selected one --------------------------------------------- #}
+{% if chosen and not chosen.is_market %}
+<section class="section reveal">
+  <div class="section-head">
+    <h2>Editing {{ chosen.name }}</h2>
+    <span class="tag neutral">{{ '{:,}'.format(chosen.symbol_count) }} symbols</span>
+  </div>
+
+  <div class="shell">
+    <div class="core core-pad">
+
+      <form method="post" action="/universe/symbols/add">
+        <input type="hidden" name="name" value="{{ chosen.name }}">
+        <div class="field">
+          <label for="paste">Add symbols</label>
+          <textarea id="paste" class="mono" name="symbols"
+                    placeholder="AAPL, MSFT, NVDA&#10;or one per line — spaces, commas or newlines all work"></textarea>
+          <p class="hint">
+            Uppercased on entry. Anything already in the list is reported rather than
+            silently dropped, and anything that is not ticker-shaped is skipped and
+            named.
+          </p>
+        </div>
+        <div class="btn-row" style="margin-top:1rem;">
+          <button class="btn primary" type="submit">Add to {{ chosen.name }}
+            <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+        </div>
+      </form>
+
+      <hr class="divider">
+
+      <div class="form-grid">
+        <form method="post" action="/universe/rename" style="display:contents;">
+          <input type="hidden" name="name" value="{{ chosen.name }}">
+          <div class="field" style="grid-column:span 2;">
+            <label for="rename">Rename</label>
+            <input id="rename" type="text" name="new_name" value="{{ chosen.name }}" required>
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button class="btn" type="submit">Rename
+              <span class="btn-icon" aria-hidden="true">&#8599;</span></button>
+          </div>
+        </form>
+      </div>
+
+      <hr class="divider">
+
+      <h3>Symbols</h3>
+      {% if chosen.symbol_count == 0 %}
+        <p class="hint">This watchlist is empty. Add symbols above before making it active —
+          a screener with nothing to scan is a misconfiguration rather than a choice.</p>
+      {% else %}
+        <p class="hint" style="margin-bottom:1rem;">
+          {% if skips %}Symbols the last run could not measure are marked in amber — this is
+          where dead tickers get pruned.{% else %}The last run measured all of these.{% endif %}
+        </p>
+        <div class="chip-grid">
+          {% for symbol in chosen.symbols %}
+            <span class="chip {% if symbol in skips %}skipped{% endif %}"
+                  {% if symbol in skips %}title="Last run: {{ skips[symbol] }}"{% endif %}>
+              {{ symbol }}
+              <form method="post" action="/universe/symbols/remove" style="display:inline;"
+                    data-confirm="Remove {{ symbol }} from {{ chosen.name }}?">
+                <input type="hidden" name="name" value="{{ chosen.name }}">
+                <input type="hidden" name="symbol" value="{{ symbol }}">
+                <button type="submit" aria-label="Remove {{ symbol }}">&times;</button>
+              </form>
+            </span>
+          {% endfor %}
+        </div>
+      {% endif %}
+
+    </div>
+  </div>
+</section>
+
+{% elif chosen and chosen.is_market %}
+<section class="section reveal">
+  <div class="shell">
+    <div class="core core-pad">
+      <div class="notice">
+        <span class="notice-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="1.25" stroke-linecap="round">
+            <circle cx="12" cy="12" r="9"></circle><path d="M12 8v5"></path><path d="M12 16h.01"></path>
+          </svg>
+        </span>
+        <span><strong>{{ market_name }} has no symbol list to edit.</strong> It restricts
+          nothing by design — the scan asks the engine for the whole market in one
+          query. Pick a named watchlist above to edit symbols.</span>
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% endblock %}
+
+{% block stamp %}Active: {{ active }}{% if last_run %} · last run
+  {{ last_run.started_at.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}{% endblock %}

@@ -1,0 +1,47 @@
+# Two pinning policies here, on purpose.
+#
+# The two DATA libraries are pinned EXACTLY. A screening library's field
+# catalog is the thing that moves under you, and a rename there produces a
+# shortlist that looks entirely normal and means nothing. A pin turns that into
+# a deliberate upgrade instead of a quiet wrong answer one morning. See
+# docs/screener_libraries.md for the survey that chose them, and for the
+# concrete failures that would send us to the next candidate.
+#
+# Everything else uses ranges, so a patch release is not a deploy blocker.
+
+# --- web ---
+fastapi>=0.141,<1.0
+uvicorn[standard]>=0.52,<1.0
+pydantic>=2.13,<3.0
+pydantic-settings>=2.15,<3.0
+# These three are never imported by name anywhere in this codebase and all
+# three are required at run time: FastAPI reaches Jinja2 through
+# `fastapi.templating`, every dashboard form POST raises at import time without
+# python-multipart, and python-dotenv is how pydantic-settings reads `.env`.
+# Do NOT remove them as "unused" - the app will not start.
+jinja2>=3.1,<4.0
+python-multipart>=0.0.20,<1.0
+python-dotenv>=1.0,<2.0
+
+# --- the scan engines: pinned exactly, see the note at the top ---
+# `library` engine (the default): market-wide scanner, one request per scan.
+tradingview-screener==3.2.1
+# `local` engine (the fallback): per-symbol bar history, readings computed here.
+yfinance==1.6.0
+
+# --- data handling ---
+pandas>=3.0,<4.0
+requests>=2.32,<3.0
+
+# Spreadsheet writer for the Excel download of a run's shortlist.
+openpyxl>=3.1,<4.0
+
+# Deliberately NOT here:
+#   lxml    - only scripts/fetch_seed_universes.py needs it (via
+#             pandas.read_html), and that script is run by hand at build time,
+#             never on the host. Shipping it would install a parser the app
+#             never imports.
+#   pytest  - there is none. The checks in tests/ are plain scripts, so no test
+#             runner ships to production.
+#   sqlite3 - part of Python's standard library. The database needs no entry,
+#             which is the whole reason this build has no database server.
