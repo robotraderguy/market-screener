@@ -14,7 +14,7 @@ Built entirely with AI.**
 ![Built With](https://img.shields.io/badge/Built%20With-Claude%20Code-cc785c)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-🎬 **Watch this get built:** [AI Builds a Market Screener That Emails Me Every Morning](https://www.youtube.com/watch?v=ugIfO5JeVgM) — every line written by AI, directed on camera, including the
+🎬 **Watch this get built:** **[▶️ AI Builds a Market Screener That Emails Me Every Morning](https://youtu.be/ugIfO5JeVgM)** — every line written by AI, directed on camera, including the
 misses and the fixes.
 
 </div>
